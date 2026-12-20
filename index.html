@@ -62,7 +62,7 @@ dialog::backdrop{background:#000a}
 const $=s=>document.querySelector(s),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S={v:'home',p:null,pick:false,sel:[]},urls=[];
-const sb=supabase.createClient('https://kdmikddkcmarxpggzcqa.supabase.co','sb_publishable_oDTb-duIgXlPu8p03vaaCw_YhbtrQd-');
+const sb=supabase.createClient('https://kdmikddkcmarxpggzcqa.supabase.co','sb_publishable_PSgmZz-QX9aKDCx0qN9hrA_lUPI_RhJ');
 let USER=null;const loggedIn=()=>!!USER;
 const dateTime=t=>{const d=new Date(t||Date.now());return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 
