@@ -6,11 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Fotos">
+<meta name="apple-mobile-web-app-title" content="Paciente+">
 <meta name="theme-color" content="#14181d">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>Fotos Pacientes</title>
+<title>Paciente+</title>
 <style>
 :root{--bg:#14181d;--card:#1f262e;--tx:#eef1f5;--mut:#8f9aa8;--ac:#8ab4ff;--red:#ff8a8a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -122,7 +122,7 @@ async function render0(){
  urls.splice(0).forEach(u=>URL.revokeObjectURL(u));
  const a=$('#app');
  if(!loggedIn()){
-  a.innerHTML=`<section class=login><h2>Fotos Pacientes</h2><p>Entre para acessar os pacientes e fotografias.</p>
+  a.innerHTML=`<section class=login><h2>Paciente+</h2><p>Entre para acessar os pacientes e fotografias.</p>
    <form id=login-form><label for=login-user>E-mail</label><input id=login-user type=email autocapitalize=none autocomplete=username value="">
    <label for=login-pass>Senha</label><input id=login-pass type=password autocomplete=current-password>
    <button class=p type=submit>Entrar</button><p class=login-error id=login-error></p></form></section>`;
