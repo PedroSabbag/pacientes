@@ -62,23 +62,53 @@ dialog::backdrop{background:#000a}
 const $=s=>document.querySelector(s),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S={v:'home',p:null,pick:false,sel:[]},urls=[];
-const sb=supabase.createClient('https://nvzkicifzmoozncpafgg.supabase.co','sb_publishable_oDTb-duIgXlPu8p03vaaCw_YhbtrQd-');
+const sb=supabase.createClient('https://kdmikddkcmarxpggzcqa.supabase.co','sb_publishable_oDTb-duIgXlPu8p03vaaCw_YhbtrQd-');
 let USER=null;const loggedIn=()=>!!USER;
 const dateTime=t=>{const d=new Date(t||Date.now());return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 
 /* ---------- nuvem (Supabase) ---------- */
 const BK=()=>sb.storage.from('fotos'),chk=r=>{if(r.error)throw r.error;return r.data},blobCache=new Map();
+const cache={home:null,pat:new Map()},urlCache=new Map();
+const limpa=pid=>{cache.home=null;if(pid)cache.pat.delete(pid)};
 const listPatients=async()=>chk(await sb.from('patients').select('id,name').order('name'));
-const savePatient=async p=>{chk(await sb.from('patients').upsert({id:p.id,name:p.n}))};
+const savePatient=async p=>{chk(await sb.from('patients').upsert({id:p.id,name:p.n}));limpa(p.id)};
 async function countOf(pid){const r=await sb.from('photos').select('id',{count:'exact',head:true}).eq('patient_id',pid);if(r.error)throw r.error;return r.count}
+async function loadHome(){
+ // tenta pegar pacientes e contagem de fotos numa consulta só
+ const r=await sb.from('patients').select('id,name,photos(count)');
+ let ps;
+ if(!r.error){ps=r.data.map(p=>({id:p.id,n:p.name,c:p.photos&&p.photos[0]?p.photos[0].count:0}))}
+ else{
+  // se a relação não existir, volta pro jeito antigo (uma consulta por paciente)
+  const l=await listPatients(),cn=await Promise.all(l.map(p=>countOf(p.id)));
+  ps=l.map((p,i)=>({id:p.id,n:p.name,c:cn[i]}))
+ }
+ return ps.sort((x,y)=>x.n.localeCompare(y.n,'pt'))}
+async function nomeDe(pid){
+ const h=cache.home&&cache.home.find(x=>x.id===pid);
+ if(h)return{id:h.id,n:h.n};
+ const r=chk(await sb.from('patients').select('id,name').eq('id',pid).maybeSingle());
+ return r?{id:r.id,n:r.name}:null}
+async function signed(paths){
+ // só pede link novo do que não tem ou já está perto de vencer
+ const agora=Date.now(),falta=paths.filter(p=>{const c=urlCache.get(p);return !c||c.exp<agora});
+ if(falta.length){
+  const sg=chk(await BK().createSignedUrls(falta,3600));
+  sg.forEach((x,i)=>{if(x.signedUrl)urlCache.set(falta[i],{u:x.signedUrl,exp:agora+3000*1000})})
+ }
+ return paths.map(p=>(urlCache.get(p)||{}).u)}
 async function photosOf(pid){
  const rows=chk(await sb.from('photos').select('id,patient_id,path,thumb_path,taken_at').eq('patient_id',pid).order('taken_at'));
  if(!rows.length)return[];
- const sg=chk(await BK().createSignedUrls(rows.map(r=>r.thumb_path),3600));
- return rows.map((r,i)=>({id:r.id,pid:r.patient_id,t:new Date(r.taken_at).getTime(),path:r.path,tpath:r.thumb_path,turl:sg[i].signedUrl}))}
+ const us=await signed(rows.map(r=>r.thumb_path));
+ return rows.map((r,i)=>({id:r.id,pid:r.patient_id,t:new Date(r.taken_at).getTime(),path:r.path,tpath:r.thumb_path,turl:us[i]}))}
+async function loadPat(pid){
+ // nome e fotos buscados ao mesmo tempo
+ const [p,fs]=await Promise.all([nomeDe(pid),photosOf(pid)]);
+ return{p,fs}}
 async function blobOf(f){if(f.blob)return f.blob;let b=blobCache.get(f.id);if(!b){b=chk(await BK().download(f.path));blobCache.set(f.id,b)}return b}
-async function removePhoto(f){await BK().remove([f.path,f.tpath]);chk(await sb.from('photos').delete().eq('id',f.id));blobCache.delete(f.id)}
-async function removePatient(id){const fs=await photosOf(id);if(fs.length)await BK().remove(fs.flatMap(f=>[f.path,f.tpath]));chk(await sb.from('patients').delete().eq('id',id))}
+async function removePhoto(f){await BK().remove([f.path,f.tpath]);chk(await sb.from('photos').delete().eq('id',f.id));blobCache.delete(f.id);urlCache.delete(f.tpath);limpa(f.pid)}
+async function removePatient(id){const fs=await photosOf(id);if(fs.length)await BK().remove(fs.flatMap(f=>[f.path,f.tpath]));chk(await sb.from('patients').delete().eq('id',id));limpa(id)}
 
 /* ---------- utilidades ---------- */
 const toBlob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
@@ -89,7 +119,8 @@ async function addPhoto(pid,src,w,h,t){
   BK().upload(base+'.jpg',full,{contentType:'image/jpeg'}),
   BK().upload(base+'-t.jpg',th,{contentType:'image/jpeg'})]);
  if(u1.error||u2.error){await BK().remove([base+'.jpg',base+'-t.jpg']);throw u1.error||u2.error}
- chk(await sb.from('photos').insert({id,patient_id:pid,path:base+'.jpg',thumb_path:base+'-t.jpg',taken_at:new Date(t||Date.now()).toISOString()}))}
+ chk(await sb.from('photos').insert({id,patient_id:pid,path:base+'.jpg',thumb_path:base+'-t.jpg',taken_at:new Date(t||Date.now()).toISOString()}));
+ limpa(pid)}
 async function pool(lista,n,fn){
  let k=0;
  await Promise.all(Array.from({length:Math.min(n,lista.length)},async()=>{
@@ -129,9 +160,17 @@ function dlg(msg,inp,val=''){return new Promise(resolve=>{
 })}
 
 /* ---------- telas ---------- */
-async function render(){try{await render0()}catch(e){console.error(e);$('#app').style.opacity=1;
- $('#app').innerHTML=`<section class=login><h2>Não carregou</h2><p>Verifique a internet e tente de novo.</p><button class=p id=retry>Tentar de novo</button></section>`;$('#retry').onclick=render}}
-async function render0(){
+async function render(sem){try{await render0(sem)}catch(e){console.error(e);$('#app').style.opacity=1;
+ $('#app').innerHTML=`<section class=login><h2>Não carregou</h2><p>Verifique a internet e tente de novo.</p><button class=p id=retry>Tentar de novo</button></section>`;$('#retry').onclick=()=>render()}}
+async function revalida(){
+ // busca os dados de novo sem travar a tela e só redesenha se mudou algo
+ const v=S.v,p=S.p;
+ try{
+  if(v==='home'){const novo=await loadHome();if(!loggedIn()||JSON.stringify(novo)===JSON.stringify(cache.home))return;cache.home=novo}
+  else{const novo=await loadPat(p);if(!loggedIn()||JSON.stringify(novo)===JSON.stringify(cache.pat.get(p)))return;cache.pat.set(p,novo)}
+  if(S.v===v&&S.p===p)render(true)
+ }catch(_){}}
+async function render0(sem){
  urls.splice(0).forEach(u=>URL.revokeObjectURL(u));
  const a=$('#app');
  if(!loggedIn()){
@@ -146,21 +185,22 @@ async function render0(){
   return;
  }
  if(S.v==='home'){
-  const ps=(await listPatients()).map(p=>({id:p.id,n:p.name})).sort((x,y)=>x.n.localeCompare(y.n,'pt'));
-  const cn=await Promise.all(ps.map(p=>countOf(p.id)));
+  const velho=cache.home,ps=velho||(cache.home=await loadHome());
   a.innerHTML=`<header><h1>Pacientes</h1><button id=logout> Sair </button><button class=p id=add>+ Novo</button></header>
   <div class=list><input type=search id=q placeholder="Buscar paciente">
-  ${ps.map((p,i)=>`<div class=item data-id="${p.id}" data-n="${esc(p.n.toLowerCase())}"><span>${esc(p.n)}</span><small>${cn[i]} ${cn[i]==1?'foto':'fotos'}</small></div>`).join('')||'<p class=hint>Nenhum paciente ainda. Toque em + Novo.</p>'}
+  ${ps.map(p=>`<div class=item data-id="${p.id}" data-n="${esc(p.n.toLowerCase())}"><span>${esc(p.n)}</span><small>${p.c} ${p.c==1?'foto':'fotos'}</small></div>`).join('')||'<p class=hint>Nenhum paciente ainda. Toque em + Novo.</p>'}
   <div class=tool style="padding:16px 0"><button id=ex>Exportar backup</button><button id=im>Restaurar backup</button></div></div>`;
-  $('#logout').onclick=()=>{sb.auth.signOut();USER=null;blobCache.clear();S={v:'home',p:null,pick:false,sel:[]};render()};
+  $('#logout').onclick=()=>{sb.auth.signOut();USER=null;blobCache.clear();cache.home=null;cache.pat.clear();urlCache.clear();S={v:'home',p:null,pick:false,sel:[]};render()};
   $('#add').onclick=async()=>{const n=await dlg('Nome do paciente',true);if(n){await savePatient({id:uid(),n});render()}};
   $('#q').oninput=e=>{const v=e.target.value.toLowerCase();a.querySelectorAll('.item').forEach(r=>r.hidden=!r.dataset.n.includes(v))};
   a.querySelectorAll('.item').forEach(r=>r.onclick=()=>{S={v:'pat',p:r.dataset.id,pick:false,sel:[]};render()});
   $('#ex').onclick=exportBackup;$('#im').onclick=()=>$('#ri').click();
+  if(velho&&!sem)revalida();
  }else{
-  const p=(await listPatients()).map(x=>({id:x.id,n:x.name})).find(x=>x.id===S.p);
-  if(!p){S.v='home';return render()}
-  const fs=await photosOf(p.id);
+  const velho=cache.pat.get(S.p),d=velho||await loadPat(S.p);
+  if(!d.p){S.v='home';return render()}
+  cache.pat.set(S.p,d);
+  const p=d.p,fs=d.fs;
   a.innerHTML=`<header><button id=bk>‹ Voltar</button><h1>${esc(p.n)}</h1></header>
   ${S.pick?'<p class=hint>Toque na foto do antes e depois na foto do depois.</p>':''}
   <div class=list><div class=grid>${fs.map((f,i)=>{const u=f.turl;const n=S.sel.indexOf(f.id)+1;
@@ -176,6 +216,7 @@ async function render0(){
    if(!S.pick)return viewer(fs,i);
    const k=S.sel.indexOf(f.id);k>=0?S.sel.splice(k,1):S.sel.push(f.id);
    if(S.sel.length===2){const [x,y]=S.sel.map(id=>fs.find(q=>q.id===id));S.sel=[];S.pick=false;collage(x,y)}render()});
+  if(velho&&!sem)revalida();
  }
 }
 
@@ -187,7 +228,7 @@ function viewer(fs,i){
  const im=o.querySelector('img'),st=o.querySelector('.stage'),n=o.querySelector('b'),[bc,br,bdown,bd]=o.querySelectorAll('button');
  let cur=null,x0=null,dx=0;
  let tk=0;
- const show=async()=>{const my=++tk;im.style.transition='none';im.style.transform='';n.textContent=`${i+1}/${fs.length}`;o.querySelector('.photo-time').textContent=dateTime(fs[i].t);im.style.opacity=.35;
+ const show=async()=>{const my=++tk;im.style.transition='none';im.style.transform='';n.textContent=`${i+1}/${fs.length}`;o.querySelector('.photo-time').textContent=dateTime(fs[i].t);im.src=fs[i].turl;im.style.opacity=.6;
   try{const b=await blobOf(fs[i]);if(my!==tk)return;if(cur)URL.revokeObjectURL(cur);cur=URL.createObjectURL(b);im.src=cur;im.style.opacity=1;if(fs[i+1])blobOf(fs[i+1]).catch(()=>{})}catch(_){}};
  const end=()=>{if(cur)URL.revokeObjectURL(cur);o.remove();render()};
  st.ontouchstart=e=>{x0=e.touches[0].clientX;dx=0;im.style.transition='none'};
