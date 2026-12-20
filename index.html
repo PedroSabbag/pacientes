@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fotos">
+<meta name="theme-color" content="#14181d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Fotos Pacientes</title>
+<style>
+:root{--bg:#14181d;--card:#1f262e;--tx:#eef1f5;--mut:#8f9aa8;--ac:#8ab4ff;--red:#ff8a8a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#app{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px}
+header h1{flex:1;font-size:22px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{font:inherit;color:var(--tx);background:var(--card);border:0;border-radius:12px;padding:10px 14px}
+button.p{background:var(--ac);color:#0c1a33;font-weight:600}
+button.d{color:var(--red)}
+.list{flex:1;overflow:auto;padding:0 16px 16px}
+.item{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:12px;padding:16px;margin-bottom:8px}
+.item small,.hint{color:var(--mut)}
+.hint{padding:0 16px 8px;font-size:14px}
+input[type=search],input[type=text]{width:100%;font:inherit;color:var(--tx);background:var(--card);border:0;border-radius:12px;padding:12px;margin-bottom:12px;-webkit-user-select:text;user-select:text}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.grid div{aspect-ratio:1;background:#000 center/cover;position:relative}
+.photo-date{position:absolute;left:0;right:0;bottom:0;padding:4px 3px;background:#000b;color:#fff;font-size:10px;text-align:center;line-height:1.25;white-space:nowrap}
+.login{margin:auto;width:min(88vw,360px);padding:24px;background:var(--card);border-radius:18px}
+.login h2{margin:0 0 8px;font-size:22px}.login p{color:var(--mut);font-size:14px;margin:0 0 20px}
+.login label{display:block;font-size:13px;color:var(--mut);margin:12px 0 6px}
+.login input{width:100%;font:inherit;color:var(--tx);background:#14181d;border:1px solid #39434e;border-radius:10px;padding:12px;-webkit-user-select:text;user-select:text}
+.login button{width:100%;margin-top:18px}
+.login-error{color:var(--red)!important;min-height:18px;margin-top:10px!important}
+.grid .sel::after{content:attr(data-n);position:absolute;inset:0;background:#8ab4ffaa;display:flex;align-items:center;justify-content:center;font:700 30px sans-serif;color:#0c1a33}
+.tool{display:flex;gap:8px;padding:10px 16px}
+.tool button{flex:1;padding:12px 4px;font-size:14px}
+.row{display:flex;gap:8px;justify-content:flex-end}
+.full{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;z-index:5;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.bar{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:10px 14px;flex-wrap:wrap}
+.stage{flex:1;position:relative;overflow:hidden;touch-action:pan-y}
+.stage .v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-touch-callout:none;-webkit-user-drag:none}
+#box{position:absolute;border:2px solid var(--ac);box-shadow:0 0 0 9999px #000a;touch-action:none}
+#box i{position:absolute;width:44px;height:44px;touch-action:none}
+#box i::after{content:"";position:absolute;width:18px;height:18px;background:var(--ac);border-radius:50%;top:13px;left:13px}
+#box i[data-k=nw]{top:-22px;left:-22px}#box i[data-k=ne]{top:-22px;right:-22px}
+#box i[data-k=sw]{bottom:-22px;left:-22px}#box i[data-k=se]{bottom:-22px;right:-22px}
+dialog{background:var(--card);color:var(--tx);border:0;border-radius:16px;padding:18px;width:min(88vw,360px)}
+dialog::backdrop{background:#000a}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="fi" accept="image/*" multiple hidden>
+<input type="file" id="ri" accept=".json,application/json" hidden>
+<script src="supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={v:'home',p:null,pick:false,sel:[]},urls=[];
+const sb=supabase.createClient('https://nvzkicifzmoozncpafgg.supabase.co','sb_publishable_oDTb-duIgXlPu8p03vaaCw_YhbtrQd-');
+let USER=null;const loggedIn=()=>!!USER;
+const dateTime=t=>{const d=new Date(t||Date.now());return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+
+/* ---------- nuvem (Supabase) ---------- */
+const BK=()=>sb.storage.from('fotos'),chk=r=>{if(r.error)throw r.error;return r.data},blobCache=new Map();
+const listPatients=async()=>chk(await sb.from('patients').select('id,name').order('name'));
+const savePatient=async p=>{chk(await sb.from('patients').upsert({id:p.id,name:p.n}))};
+async function countOf(pid){const r=await sb.from('photos').select('id',{count:'exact',head:true}).eq('patient_id',pid);if(r.error)throw r.error;return r.count}
+async function photosOf(pid){
+ const rows=chk(await sb.from('photos').select('id,patient_id,path,thumb_path,taken_at').eq('patient_id',pid).order('taken_at'));
+ if(!rows.length)return[];
+ const sg=chk(await BK().createSignedUrls(rows.map(r=>r.thumb_path),3600));
+ return rows.map((r,i)=>({id:r.id,pid:r.patient_id,t:new Date(r.taken_at).getTime(),path:r.path,tpath:r.thumb_path,turl:sg[i].signedUrl}))}
+async function blobOf(f){if(f.blob)return f.blob;let b=blobCache.get(f.id);if(!b){b=chk(await BK().download(f.path));blobCache.set(f.id,b)}return b}
+async function removePhoto(f){await BK().remove([f.path,f.tpath]);chk(await sb.from('photos').delete().eq('id',f.id));blobCache.delete(f.id)}
+async function removePatient(id){const fs=await photosOf(id);if(fs.length)await BK().remove(fs.flatMap(f=>[f.path,f.tpath]));chk(await sb.from('patients').delete().eq('id',id))}
+
+/* ---------- utilidades ---------- */
+const toBlob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+async function scaled(src,w,h,max,q){const s=Math.min(1,max/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return toBlob(c,q)}
+async function addPhoto(pid,src,w,h,t){
+ const id=uid(),base=USER.id+'/'+id,[full,th]=await Promise.all([scaled(src,w,h,1800,.85),scaled(src,w,h,360,.7)]);
+ let u=await BK().upload(base+'.jpg',full,{contentType:'image/jpeg'});if(u.error)throw u.error;
+ u=await BK().upload(base+'-t.jpg',th,{contentType:'image/jpeg'});if(u.error)throw u.error;
+ chk(await sb.from('photos').insert({id,patient_id:pid,path:base+'.jpg',thumb_path:base+'-t.jpg',taken_at:new Date(t||Date.now()).toISOString()}))}
+async function out(blob,name){const f=new File([blob],name,{type:blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function dlg(msg,inp,val=''){return new Promise(resolve=>{
+ const d=document.createElement('dialog');
+ const form=document.createElement('form');form.method='dialog';
+ const p=document.createElement('p');p.textContent=msg;form.append(p);
+ let i=null;
+ if(inp){
+  i=document.createElement('input');i.type='text';i.value=val;
+  i.autocomplete='off';i.setAttribute('aria-label','Nome');form.append(i);
+ }
+ const row=document.createElement('div');row.className='row';
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
+ const ok=document.createElement('button');ok.type='submit';ok.value='1';ok.className='p';ok.textContent='OK';
+ row.append(cancel,ok);form.append(row);d.append(form);document.body.append(d);
+ cancel.onclick=()=>d.close();
+ form.onsubmit=e=>{if(inp&&!i.value.trim()){e.preventDefault();i.focus()}};
+ d.addEventListener('close',()=>{
+  const accepted=d.returnValue==='1';
+  resolve(inp?(accepted&&i.value.trim()?i.value.trim():null):accepted);
+  d.remove();
+ },{once:true});
+ d.showModal();
+ if(i)requestAnimationFrame(()=>i.focus());
+})}
+
+/* ---------- telas ---------- */
+async function render(){try{await render0()}catch(e){console.error(e);$('#app').style.opacity=1;
+ $('#app').innerHTML=`<section class=login><h2>Não carregou</h2><p>Verifique a internet e tente de novo.</p><button class=p id=retry>Tentar de novo</button></section>`;$('#retry').onclick=render}}
+async function render0(){
+ urls.splice(0).forEach(u=>URL.revokeObjectURL(u));
+ const a=$('#app');
+ if(!loggedIn()){
+  a.innerHTML=`<section class=login><h2>Fotos Pacientes</h2><p>Entre para acessar os pacientes e fotografias.</p>
+   <form id=login-form><label for=login-user>E-mail</label><input id=login-user type=email autocapitalize=none autocomplete=username value="">
+   <label for=login-pass>Senha</label><input id=login-pass type=password autocomplete=current-password>
+   <button class=p type=submit>Entrar</button><p class=login-error id=login-error></p></form></section>`;
+  $('#login-form').onsubmit=async e=>{e.preventDefault();const u=$('#login-user').value.trim(),pw=$('#login-pass').value,er=$('#login-error');er.textContent='Entrando...';
+    const r=await sb.auth.signInWithPassword({email:u,password:pw});
+    if(r.error){er.textContent='E-mail ou senha incorretos.';return}
+    USER=r.data.user;render()};
+  return;
+ }
+ if(S.v==='home'){
+  const ps=(await listPatients()).map(p=>({id:p.id,n:p.name})).sort((x,y)=>x.n.localeCompare(y.n,'pt'));
+  const cn=await Promise.all(ps.map(p=>countOf(p.id)));
+  a.innerHTML=`<header><h1>Pacientes</h1><button id=logout> Sair </button><button class=p id=add>+ Novo</button></header>
+  <div class=list><input type=search id=q placeholder="Buscar paciente">
+  ${ps.map((p,i)=>`<div class=item data-id="${p.id}" data-n="${esc(p.n.toLowerCase())}"><span>${esc(p.n)}</span><small>${cn[i]} ${cn[i]==1?'foto':'fotos'}</small></div>`).join('')||'<p class=hint>Nenhum paciente ainda. Toque em + Novo.</p>'}
+  <div class=tool style="padding:16px 0"><button id=ex>Exportar backup</button><button id=im>Restaurar backup</button></div></div>`;
+  $('#logout').onclick=()=>{sb.auth.signOut();USER=null;blobCache.clear();S={v:'home',p:null,pick:false,sel:[]};render()};
+  $('#add').onclick=async()=>{const n=await dlg('Nome do paciente',true);if(n){await savePatient({id:uid(),n});render()}};
+  $('#q').oninput=e=>{const v=e.target.value.toLowerCase();a.querySelectorAll('.item').forEach(r=>r.hidden=!r.dataset.n.includes(v))};
+  a.querySelectorAll('.item').forEach(r=>r.onclick=()=>{S={v:'pat',p:r.dataset.id,pick:false,sel:[]};render()});
+  $('#ex').onclick=exportBackup;$('#im').onclick=()=>$('#ri').click();
+ }else{
+  const p=(await listPatients()).map(x=>({id:x.id,n:x.name})).find(x=>x.id===S.p);
+  if(!p){S.v='home';return render()}
+  const fs=await photosOf(p.id);
+  a.innerHTML=`<header><button id=bk>‹ Voltar</button><h1>${esc(p.n)}</h1></header>
+  ${S.pick?'<p class=hint>Toque na foto do antes e depois na foto do depois.</p>':''}
+  <div class=list><div class=grid>${fs.map((f,i)=>{const u=f.turl;const n=S.sel.indexOf(f.id)+1;
+   return `<div data-i=${i} data-n=${n} class="${n?'sel':''}" style="background-image:url(${u})"><small class=photo-date>${dateTime(f.t)}</small></div>`}).join('')}</div>
+  ${fs.length?'':'<p class=hint>Nenhuma foto ainda. Toque em + Foto.</p>'}</div>
+  <div class=tool><button class=p id=ad>+ Foto</button><button id=pk>${S.pick?'Cancelar':'Antes/Depois'}</button><button id=rn>Renomear</button><button class=d id=dp>Excluir</button></div>`;
+  $('#bk').onclick=()=>{S.v='home';render()};
+  $('#ad').onclick=()=>$('#fi').click();
+  $('#pk').onclick=()=>{S.pick=!S.pick;S.sel=[];render()};
+  $('#rn').onclick=async()=>{const n=await dlg('Novo nome',true,p.n);if(n){await savePatient({...p,n});render()}};
+  $('#dp').onclick=async()=>{if(await dlg('Excluir este paciente e todas as fotos dele?')){await removePatient(p.id);S.v='home';render()}};
+  a.querySelectorAll('.grid div').forEach(d=>d.onclick=()=>{const i=+d.dataset.i,f=fs[i];
+   if(!S.pick)return viewer(fs,i);
+   const k=S.sel.indexOf(f.id);k>=0?S.sel.splice(k,1):S.sel.push(f.id);
+   if(S.sel.length===2){const [x,y]=S.sel.map(id=>fs.find(q=>q.id===id));S.sel=[];S.pick=false;collage(x,y)}render()});
+ }
+}
+
+/* ---------- visualizador com deslize ---------- */
+function viewer(fs,i){
+ const o=document.createElement('div');o.className='full';
+ o.innerHTML=`<div class=bar><button>Fechar</button><b></b><span class=photo-time></span></div><div class=stage><img class=v draggable=false></div><div class=bar><button>Recortar</button><button class=download>Baixar</button><button class=d>Excluir</button></div>`;
+ document.body.append(o);
+ const im=o.querySelector('img'),st=o.querySelector('.stage'),n=o.querySelector('b'),[bc,br,bdown,bd]=o.querySelectorAll('button');
+ let cur=null,x0=null,dx=0;
+ let tk=0;
+ const show=async()=>{const my=++tk;im.style.transition='none';im.style.transform='';n.textContent=`${i+1}/${fs.length}`;o.querySelector('.photo-time').textContent=dateTime(fs[i].t);im.style.opacity=.35;
+  try{const b=await blobOf(fs[i]);if(my!==tk)return;if(cur)URL.revokeObjectURL(cur);cur=URL.createObjectURL(b);im.src=cur;im.style.opacity=1}catch(_){}};
+ const end=()=>{if(cur)URL.revokeObjectURL(cur);o.remove();render()};
+ st.ontouchstart=e=>{x0=e.touches[0].clientX;dx=0;im.style.transition='none'};
+ st.ontouchmove=e=>{if(x0==null)return;dx=e.touches[0].clientX-x0;im.style.transform=`translateX(${dx}px)`};
+ st.ontouchend=()=>{if(x0==null)return;x0=null;
+  if(dx<-60&&i<fs.length-1){i++;show()}else if(dx>60&&i>0){i--;show()}
+  else{im.style.transition='transform .2s';im.style.transform=''}};
+ bc.onclick=end;
+ br.onclick=async()=>crop({...fs[i],blob:await blobOf(fs[i])},end);
+ bdown.onclick=async()=>{
+  const f={...fs[i],blob:await blobOf(fs[i])},mime=f.blob.type||'image/jpeg',ext=mime.includes('png')?'png':mime.includes('webp')?'webp':mime.includes('heic')?'heic':'jpg';
+  const d=new Date(f.t||Date.now()),stamp=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0'),'-',String(d.getHours()).padStart(2,'0'),String(d.getMinutes()).padStart(2,'0')].join('');
+  const a=document.createElement('a'),u=URL.createObjectURL(f.blob);
+  a.href=u;a.download='foto-paciente-'+stamp+'.'+ext;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),1500);
+ };
+ bd.onclick=async()=>{if(!await dlg('Excluir esta foto?'))return;await removePhoto(fs[i]);fs.splice(i,1);if(!fs.length)return end();i=Math.min(i,fs.length-1);show()};
+ show();
+}
+
+/* ---------- recorte ---------- */
+function crop(f,done){
+ const u=URL.createObjectURL(f.blob),o=document.createElement('div');o.className='full';
+ o.innerHTML=`<div class=bar><button>Cancelar</button><b>Recortar</b><button class=p>Salvar cópia</button></div><div class=stage style="touch-action:none"><img><div id=box><i data-k=nw></i><i data-k=ne></i><i data-k=sw></i><i data-k=se></i></div></div>`;
+ document.body.append(o);
+ const st=o.querySelector('.stage'),im=o.querySelector('img'),bx=o.querySelector('#box'),[bc,bs]=o.querySelectorAll('button');
+ let R,B,sc,g=null;
+ const draw=()=>{bx.style.left=B.x+'px';bx.style.top=B.y+'px';bx.style.width=B.w+'px';bx.style.height=B.h+'px'};
+ const close=()=>{o.remove();URL.revokeObjectURL(u)};
+ im.onload=()=>{const W=st.clientWidth,H=st.clientHeight,w=im.naturalWidth,h=im.naturalHeight;sc=Math.min(W/w,H/h);
+  R={x:(W-w*sc)/2,y:(H-h*sc)/2,w:w*sc,h:h*sc};
+  im.style.cssText=`position:absolute;left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px`;
+  B={x:R.x+R.w*.1,y:R.y+R.h*.1,w:R.w*.8,h:R.h*.8};draw()};
+ im.src=u;
+ bx.onpointerdown=e=>{e.preventDefault();bx.setPointerCapture(e.pointerId);g={k:e.target.dataset.k||'m',x:e.clientX,y:e.clientY,b:{...B}}};
+ bx.onpointermove=e=>{if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y,b=g.b,m=48;let{x,y,w,h}=b;
+  if(g.k==='m'){x=Math.min(Math.max(b.x+dx,R.x),R.x+R.w-b.w);y=Math.min(Math.max(b.y+dy,R.y),R.y+R.h-b.h)}
+  else{
+   if(g.k.includes('w')){x=Math.min(Math.max(b.x+dx,R.x),b.x+b.w-m);w=b.x+b.w-x}
+   if(g.k.includes('e'))w=Math.min(Math.max(b.w+dx,m),R.x+R.w-b.x);
+   if(g.k.includes('n')){y=Math.min(Math.max(b.y+dy,R.y),b.y+b.h-m);h=b.y+b.h-y}
+   if(g.k.includes('s'))h=Math.min(Math.max(b.h+dy,m),R.y+R.h-b.y);
+  }
+  B={x,y,w,h};draw()};
+ bx.onpointerup=bx.onpointercancel=()=>{g=null};
+ bc.onclick=close;
+ bs.onclick=async()=>{const s=1/sc,c=document.createElement('canvas');c.width=Math.round(B.w*s);c.height=Math.round(B.h*s);
+  c.getContext('2d').drawImage(im,(B.x-R.x)*s,(B.y-R.y)*s,B.w*s,B.h*s,0,0,c.width,c.height);
+  await addPhoto(f.pid,c,c.width,c.height);close();done()};
+}
+
+/* ---------- antes e depois ---------- */
+async function collage(a,b){
+ const o=document.createElement('div');o.className='full';
+ o.innerHTML=`<div class=bar><button>Fechar</button><b>Antes e depois</b><span></span></div>
+ <div class=stage style="display:flex;align-items:center;justify-content:center"><canvas style="max-width:100%;max-height:100%"></canvas></div>
+ <div class=bar><button>Horizontal</button><button>Vertical</button><button>Trocar</button></div>
+ <div class=bar><button>Salvar na pasta</button><button class=p>Compartilhar</button></div>`;
+ document.body.append(o);
+ const cv=o.querySelector('canvas'),bt=o.querySelectorAll('button');
+ let ims=await Promise.all([blobOf(a).then(createImageBitmap),blobOf(b).then(createImageBitmap)]),m='h';
+ const draw=()=>{const[p,q]=ims,g=8,c=cv.getContext('2d');
+  if(m==='h'){const H=Math.min(p.height,q.height,1600),wp=Math.round(p.width*H/p.height),wq=Math.round(q.width*H/q.height);
+   cv.width=wp+wq+g;cv.height=H;c.fillStyle='#fff';c.fillRect(0,0,cv.width,H);c.drawImage(p,0,0,wp,H);c.drawImage(q,wp+g,0,wq,H)}
+  else{const W=Math.min(p.width,q.width,1600),hp=Math.round(p.height*W/p.width),hq=Math.round(q.height*W/q.width);
+   cv.width=W;cv.height=hp+hq+g;c.fillStyle='#fff';c.fillRect(0,0,W,cv.height);c.drawImage(p,0,0,W,hp);c.drawImage(q,0,hp+g,W,hq)}};
+ draw();
+ bt[0].onclick=()=>{o.remove();render()};
+ bt[1].onclick=()=>{m='h';draw()};
+ bt[2].onclick=()=>{m='v';draw()};
+ bt[3].onclick=()=>{ims.reverse();draw()};
+ bt[4].onclick=async()=>{await addPhoto(a.pid,cv,cv.width,cv.height);o.remove();render()};
+ bt[5].onclick=async()=>out(await toBlob(cv,.92),'antes-depois.jpg');
+}
+
+/* ---------- importar fotos ---------- */
+$('#fi').onchange=async e=>{
+ const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
+ $('#app').style.opacity=.4;let bad=0;
+ for(const f of fl){try{const bm=await createImageBitmap(f);await addPhoto(S.p,bm,bm.width,bm.height);bm.close()}catch(_){bad++}}
+ $('#app').style.opacity=1;if(bad)dlg(bad+' foto(s) não foram enviadas. Verifique a internet e tente de novo.');render()};
+
+/* ---------- backup ---------- */
+async function exportBackup(){
+ const ps=await listPatients(),rows=chk(await sb.from('photos').select('id,patient_id,taken_at,path')),r=b=>new Promise(k=>{const x=new FileReader();x.onload=()=>k(x.result);x.readAsDataURL(b)});
+ const o={ps,fs:[]};for(const f of rows)o.fs.push({id:f.id,pid:f.patient_id,t:f.taken_at,d:await r(chk(await BK().download(f.path)))});
+ out(new Blob([JSON.stringify(o)],{type:'application/json'}),'backup-fotos.json')}
+$('#ri').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const o=JSON.parse(await f.text());
+  for(const p of o.ps)await savePatient({id:p.id,n:p.name||p.n});
+  for(const x of o.fs){const bl=await (await fetch(x.d)).blob(),bm=await createImageBitmap(bl);
+   await addPhoto(x.pid,bm,bm.width,bm.height,typeof x.t==='string'?Date.parse(x.t):x.t);bm.close()}
+  render()}catch(_){dlg('Não consegui ler esse arquivo de backup.')}};
+
+navigator.storage&&navigator.storage.persist&&navigator.storage.persist();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+sb.auth.getSession().then(({data})=>{USER=data.session?data.session.user:null;render()});
+sb.auth.onAuthStateChange((_e,se)=>{USER=se?se.user:null});
+</script>
+</body>
+</html>
