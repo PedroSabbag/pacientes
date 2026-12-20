@@ -11,8 +11,11 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Paciente+</title>
+<script>try{document.documentElement.dataset.tema=localStorage.getItem('tema')||'escuro'}catch(_){}</script>
 <style>
-:root{--bg:#22140d;--card:#33211a;--tx:#f4e9dc;--mut:#b39a86;--ac:#d9955f;--red:#ff9a8a}
+:root{--bg:#22140d;--card:#33211a;--tx:#f4e9dc;--mut:#b39a86;--ac:#d9955f;--red:#ff9a8a;--in:#22140d;--bd:#5a4033;--on:#2a1508}
+html[data-tema=escuro]{--bg:#141414;--card:#212121;--tx:#ececec;--mut:#9b9b9b;--in:#141414;--bd:#3a3a3a}
+html[data-tema=preto]{--bg:#000;--card:#121212;--tx:#e6e6e6;--mut:#8c8c8c;--in:#000;--bd:#2c2c2c}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
@@ -20,7 +23,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:16px -a
 header{display:flex;align-items:center;gap:10px;padding:12px 16px}
 header h1{flex:1;font-size:22px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button{font:inherit;color:var(--tx);background:var(--card);border:0;border-radius:12px;padding:10px 14px}
-button.p{background:var(--ac);color:#2a1508;font-weight:600}
+button.p{background:var(--ac);color:var(--on);font-weight:600}
 button.d{color:var(--red)}
 .list{flex:1;overflow:auto;padding:0 16px 16px}
 .item{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:12px;padding:16px;margin-bottom:8px}
@@ -33,10 +36,10 @@ input[type=search],input[type=text]{width:100%;font:inherit;color:var(--tx);back
 .login{margin:auto;width:min(88vw,360px);padding:24px;background:var(--card);border-radius:18px}
 .login h2{margin:0 0 8px;font-size:22px}.login p{color:var(--mut);font-size:14px;margin:0 0 20px}
 .login label{display:block;font-size:13px;color:var(--mut);margin:12px 0 6px}
-.login input{width:100%;font:inherit;color:var(--tx);background:#22140d;border:1px solid #5a4033;border-radius:10px;padding:12px;-webkit-user-select:text;user-select:text}
+.login input{width:100%;font:inherit;color:var(--tx);background:var(--in);border:1px solid var(--bd);border-radius:10px;padding:12px;-webkit-user-select:text;user-select:text}
 .login button{width:100%;margin-top:18px}
 .login-error{color:var(--red)!important;min-height:18px;margin-top:10px!important}
-.grid .sel::after{content:attr(data-n);position:absolute;inset:0;background:#d9955faa;display:flex;align-items:center;justify-content:center;font:700 30px sans-serif;color:#2a1508}
+.grid .sel::after{content:attr(data-n);position:absolute;inset:0;background:#d9955faa;display:flex;align-items:center;justify-content:center;font:700 30px sans-serif;color:var(--on)}
 .tool{display:flex;gap:8px;padding:10px 16px}
 .tool button{flex:1;padding:12px 4px;font-size:14px}
 .row{display:flex;gap:8px;justify-content:flex-end}
@@ -61,6 +64,19 @@ dialog::backdrop{background:#000a}
 <script>
 const $=s=>document.querySelector(s),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TEMAS=['escuro','preto','cafe'],NOMES={escuro:'Escuro',preto:'Preto',cafe:'Café'};
+function aplicaTema(t){
+ // troca a cor da página e da barra do navegador, e guarda a escolha pra próxima vez
+ const cores={escuro:'#141414',preto:'#000000',cafe:'#22140d'};
+ document.documentElement.dataset.tema=t;
+ document.querySelector('meta[name=theme-color]').content=cores[t];
+ try{localStorage.setItem('tema',t)}catch(_){}}
+function mudaTema(){
+ // passa pro próximo da lista e avisa qual ficou
+ const prox=TEMAS[(TEMAS.indexOf(document.documentElement.dataset.tema)+1)%TEMAS.length];
+ aplicaTema(prox);prog('Tema: '+NOMES[prox]);setTimeout(()=>prog(),900)}
+let guardado=null;try{guardado=localStorage.getItem('tema')}catch(_){}
+aplicaTema(TEMAS.includes(guardado)?guardado:'escuro');
 let S={v:'home',p:null,pick:false,sel:[]},urls=[];
 const sb=supabase.createClient('https://kdmikddkcmarxpggzcqa.supabase.co','sb_publishable_PSgmZz-QX9aKDCx0qN9hrA_lUPI_RhJ');
 let USER=null;const loggedIn=()=>!!USER;
@@ -129,7 +145,7 @@ function prog(t){
  let p=$('#prog');
  if(!t){if(p)p.remove();return}
  if(!p){p=document.createElement('div');p.id='prog';
-  p.style.cssText='position:fixed;left:0;right:0;top:0;z-index:9;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;text-align:center;background:var(--ac);color:#2a1508;font-weight:600';
+  p.style.cssText='position:fixed;left:0;right:0;top:0;z-index:9;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;text-align:center;background:var(--ac);color:var(--on);font-weight:600';
   document.body.append(p)}
  p.textContent=t}
 async function out(blob,name){const f=new File([blob],name,{type:blob.type});
@@ -186,11 +202,12 @@ async function render0(sem){
  }
  if(S.v==='home'){
   const velho=cache.home,ps=velho||(cache.home=await loadHome());
-  a.innerHTML=`<header><h1>Pacientes</h1><button id=logout> Sair </button><button class=p id=add>+ Novo</button></header>
+  a.innerHTML=`<header><h1>Pacientes</h1><button id=tm title="Mudar tema">◐</button><button id=logout> Sair </button><button class=p id=add>+ Novo</button></header>
   <div class=list><input type=search id=q placeholder="Buscar paciente">
   ${ps.map(p=>`<div class=item data-id="${p.id}" data-n="${esc(p.n.toLowerCase())}"><span>${esc(p.n)}</span><small>${p.c} ${p.c==1?'foto':'fotos'}</small></div>`).join('')||'<p class=hint>Nenhum paciente ainda. Toque em + Novo.</p>'}
   <div class=tool style="padding:16px 0"><button id=ex>Exportar backup</button><button id=im>Restaurar backup</button></div></div>`;
   $('#logout').onclick=()=>{sb.auth.signOut();USER=null;blobCache.clear();cache.home=null;cache.pat.clear();urlCache.clear();S={v:'home',p:null,pick:false,sel:[]};render()};
+  $('#tm').onclick=mudaTema;
   $('#add').onclick=async()=>{const n=await dlg('Nome do paciente',true);if(n){await savePatient({id:uid(),n});render()}};
   $('#q').oninput=e=>{const v=e.target.value.toLowerCase();a.querySelectorAll('.item').forEach(r=>r.hidden=!r.dataset.n.includes(v))};
   a.querySelectorAll('.item').forEach(r=>r.onclick=()=>{S={v:'pat',p:r.dataset.id,pick:false,sel:[]};render()});
